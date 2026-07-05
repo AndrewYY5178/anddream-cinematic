@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AndDream — A Journey Beyond Reality</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;height:100vh;font-family:'Playfair Display',serif;}
+canvas{display:block;}
+#loading{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 1s ease;}
+#loading.hidden{opacity:0;pointer-events:none;}
+#loading .logo{font-size:clamp(24px,4vw,40px);font-weight:900;letter-spacing:0.15em;color:#e8e6e1;}
+#loading .bar{width:200px;height:2px;background:rgba(255,255,255,0.1);margin-top:20px;border-radius:1px;overflow:hidden;}
+#loading .bar .fill{height:100%;background:#fff;transition:width 0.3s ease;width:0%;}
+#zoneLabel{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;text-align:center;transition:opacity 0.8s ease;}
+#zoneLabel .title{font-size:clamp(14px,2vw,20px);font-weight:700;color:#fff;letter-spacing:0.15em;text-shadow:0 0 20px rgba(255,255,255,0.5);}
+#zoneLabel .sub{font-size:11px;color:rgba(255,255,255,0.4);margin-top:4px;letter-spacing:0.1em;}
+#hint{position:fixed;bottom:20px;right:24px;z-index:10;pointer-events:none;font-size:10px;color:rgba(255,255,255,0.2);letter-spacing:0.1em;}
+#progress{position:fixed;bottom:0;left:0;height:2px;background:rgba(255,255,255,0.3);z-index:20;transition:width 0.3s linear;pointer-events:none;}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="loading"><div class="logo">Loading...</div><div class="bar"><div class="fill" id="loadFill"></div></div></div>
+<div id="zoneLabel"><div class="title" id="zoneTitle"></div><div class="sub" id="zoneSub"></div></div>
+<div id="hint">→ skip</div><div id="progress"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ── Scene ──
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x000010);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.5,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+document.body.appendChild(renderer.domElement);
+const Cp=new EffectComposer(renderer);Cp.addPass(new RenderPass(scene,camera));
+const B=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.4,0.3,0.9);B.threshold=0.5;B.strength=1.2;B.radius=0.5;Cp.addPass(B);
+
+// ── Lighting ──
+const ambient=new THREE.AmbientLight(0x222244,0.5);scene.add(ambient);
+const sun=new THREE.DirectionalLight(0xfff5e0,8);sun.position.set(20,40,10);scene.add(sun);
+const fill=new THREE.PointLight(0x8899cc,20,100);fill.position.set(-20,10,20);scene.add(fill);
+
+// ── Fog ──
+scene.fog=new THREE.FogExp2(0x000010,0.0003);
+
+// ── Deep Starfield (far background) ──
+const SN=8000;const sGeo=new THREE.BufferGeometry();const sPos=new Float32Array(SN*3);const sCol=new Float32Array(SN*3);
+for(let i=0;i<SN;i++){const a=Math.random()*Math.PI*2;const phi=Math.acos(2*Math.random()-1);const r=100+Math.random()*300;sPos[i*3]=Math.cos(a)*Math.sin(phi)*r;sPos[i*3+1]=Math.sin(a)*Math.sin(phi)*r;sPos[i*3+2]=Math.cos(phi)*r;
+  sCol[i*3]=0.5+Math.random()*0.3;sCol[i*3+1]=0.5+Math.random()*0.3;sCol[i*3+2]=0.6+Math.random()*0.4;}
+sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));sGeo.setAttribute('color',new THREE.BufferAttribute(sCol,3));
+const sM=new THREE.PointsMaterial({size:0.25,vertexColors:true,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending,depthWrite:false});scene.add(new THREE.Points(sGeo,sM));
+
+// ── Atmospheric Dust (全场景金色微尘 — Ghibli/Makoto Shinkai style) ──
+const DN=12000;const dGeo=new THREE.BufferGeometry();const dPos=new Float32Array(DN*3);const dCol=new Float32Array(DN*3);const dSiz=new Float32Array(DN);
+for(let i=0;i<DN;i++){dPos[i*3]=(Math.random()-0.5)*300;dPos[i*3+1]=(Math.random()-0.5)*120;dPos[i*3+2]=(Math.random()-0.5)*350;
+  dCol[i*3]=0.85+Math.random()*0.15;dCol[i*3+1]=0.7+Math.random()*0.25;dCol[i*3+2]=0.4+Math.random()*0.4;dSiz[i]=0.08+Math.random()*0.3;}
+dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));dGeo.setAttribute('color',new THREE.BufferAttribute(dCol,3));dGeo.setAttribute('size',new THREE.BufferAttribute(dSiz,1));
+const dM=new THREE.PointsMaterial({size:0.15,vertexColors:true,transparent:true,opacity:0.35,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+const dust=new THREE.Points(dGeo,dM);scene.add(dust);
+
+// ── Sparkle Layer (前景光斑 — larger, slower, fewer) ──
+const FN=3000;const fGeo=new THREE.BufferGeometry();const fPos=new Float32Array(FN*3);const fCol=new Float32Array(FN*3);
+for(let i=0;i<FN;i++){fPos[i*3]=(Math.random()-0.5)*200;fPos[i*3+1]=(Math.random()-0.5)*80;fPos[i*3+2]=(Math.random()-0.5)*250;
+  const gold=Math.random()>0.4;fCol[i*3]=gold?1:0.6+Math.random()*0.3;fCol[i*3+1]=gold?0.85+Math.random()*0.15:0.7+Math.random()*0.3;fCol[i*3+2]=gold?0.5+Math.random()*0.3:0.9+Math.random()*0.1;}
+fGeo.setAttribute('position',new THREE.BufferAttribute(fPos,3));fGeo.setAttribute('color',new THREE.BufferAttribute(fCol,3));
+const fM=new THREE.PointsMaterial({size:0.5,vertexColors:true,transparent:true,opacity:0.25,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+const sparkles=new THREE.Points(fGeo,fM);scene.add(sparkles);
+
+// ── Ground ──
+const gGeo=new THREE.PlaneGeometry(800,800);const gMat=new THREE.MeshStandardMaterial({color:0x1a1a2e,roughness:0.9});const ground=new THREE.Mesh(gGeo,gMat);ground.rotation.x=-Math.PI/2;ground.position.y=-5;scene.add(ground);
+
+// ── Zones config ──
+const ZONES=[
+  {name:'The Threshold of Heaven',sub:'Act I',pos:[0,5,120],fog:0x000010},
+  {name:'The Ocean Above the Sky',sub:'Act II',pos:[60,15,80],fog:0x0a0a20},
+  {name:'The Valley of Sunflowers',sub:'Act III',pos:[30,6,20],fog:0x1a1008},
+  {name:'The Forest of Glass Dew',sub:'Act IV',pos:[-20,8,-30],fog:0x0a0a18},
+  {name:'The Piano of the River',sub:'Act V',pos:[-60,4,-60],fog:0x1a1020},
+  {name:'The Garden Beneath the Moon',sub:'Act VI',pos:[-30,10,-100],fog:0x0a0818},
+  {name:'The Rain of Pearls',sub:'Act VII',pos:[20,20,-140],fog:0x0a0a1e},
+  {name:'The Deer Between Stars',sub:'Act VIII',pos:[60,12,-180],fog:0x020210},
+  {name:'The Birth of Dreams',sub:'Act IX',pos:[0,0,-220],fog:0x000010},
+  {name:'And...',sub:'Act X',pos:[0,5,-250],fog:0xffeedd},
+];
+
+// ── Camera path ──
+const curve=new THREE.CatmullRomCurve3(ZONES.map(z=>new THREE.Vector3(z.pos[0],z.pos[1],z.pos[2])),false,'catmullrom',0.5);
+
+// ── Load models ──
+const loader=new GLTFLoader();
+const MODEL_DIR='models/';
+const models={};
+let loadedCount=0;
+const totalModels=9;
+const loadFill=document.getElementById('loadFill');
+
+function loadModel(name,onLoad){
+  loader.load(MODEL_DIR+name+'.glb',gltf=>{
+    const m=gltf.scene;m.name=name;
+    m.traverse(c=>{if(c.isMesh){c.material.roughness=Math.min(c.material.roughness||0.5,0.6);c.material.metalness=Math.max(c.material.metalness||0,0.05);}});
+    models[name]=m;scene.add(m);loadedCount++;loadFill.style.width=(loadedCount/totalModels*100)+'%';
+    if(onLoad)onLoad(m);
+    if(loadedCount>=3)document.getElementById('loading').classList.add('hidden');
+  },undefined,()=>{loadedCount++;loadFill.style.width=(loadedCount/totalModels*100)+'%';});
+}
+
+// ── Terrain height function — rolling hills ──
+function terrainY(x,z){
+  return Math.sin(x*0.02)*3+Math.cos(z*0.03)*2+Math.sin((x+z)*0.015)*4;
+}
+
+// ── INSTANCED MESH helper ──
+const dummy=new THREE.Object3D();
+function createInstanced(model,count,placeFn){
+  const meshes=[];model.traverse(c=>{if(c.isMesh)meshes.push(c);});
+  if(meshes.length===0)return;
+  const instances=meshes.map(m=>{
+    const geo=m.geometry.clone();const mat=m.material.clone();
+    const im=new THREE.InstancedMesh(geo,mat,count);im.castShadow=false;im.receiveShadow=false;
+    scene.add(im);return im;
+  });
+  for(let i=0;i<count;i++){placeFn(dummy,i);dummy.updateMatrix();instances.forEach(im=>im.setMatrixAt(i,dummy.matrix));}
+  instances.forEach(im=>im.instanceMatrix.needsUpdate=true);
+  return instances;
+}
+
+// Place models
+loadModel('whale',m=>{
+  const pts=[[-40,75],[-20,80],[0,72],[20,78],[40,85],[55,82],[30,76],[10,74],[-10,79],[-35,83]];
+  pts.forEach(([x,z],i)=>{const c=m.clone();c.position.set(x,22+Math.sin(i)*8,z);c.scale.setScalar(18+Math.random()*12);c.rotation.y=Math.random()*Math.PI*2;scene.add(c);});
+});
+loadModel('sunflower',m=>{createInstanced(m,700,(d,i)=>{const x=5+Math.random()*55;const z=8+Math.random()*30;d.position.set(x,terrainY(x,z)-1,z);d.scale.setScalar(2.5+Math.random()*4);d.rotation.set(0,Math.random()*Math.PI*2,0);d.updateMatrix();});});
+loadModel('deer',m=>{
+  for(let i=0;i<20;i++){const c=m.clone();const x=-35+Math.random()*35;const z=10+Math.random()*25;c.position.set(x,terrainY(x,z),z);c.scale.setScalar(8+Math.random()*6);c.rotation.y=Math.random()*Math.PI*2;scene.add(c);}
+});
+loadModel('crystal',m=>{createInstanced(m,500,(d,i)=>{const x=-30+(Math.random()-0.5)*70;const z=-45+(Math.random()-0.5)*50;d.position.set(x,terrainY(x,z)-Math.random()*3,z);d.scale.setScalar(1+Math.random()*4);d.rotation.set(Math.random()*0.5,Math.random()*Math.PI*2,Math.random()*0.5);d.updateMatrix();});});
+loadModel('piano',m=>{m.position.set(-60,3,-60);m.scale.setScalar(15);});
+loadModel('tulip',m=>{createInstanced(m,700,(d,i)=>{const x=-40+(Math.random()-0.5)*80;const z=-115+(Math.random()-0.5)*35;d.position.set(x,terrainY(x,z)-1,z);d.scale.setScalar(2+Math.random()*4);d.rotation.set(0,Math.random()*Math.PI*2,0);d.updateMatrix();});});
+loadModel('shell',m=>{
+  for(let i=0;i<30;i++){const c=m.clone();c.position.set(-35+(Math.random()-0.5)*50,3+Math.random()*12,-100+(Math.random()-0.5)*35);c.scale.setScalar(2+Math.random()*4);c.rotation.set(Math.random(),Math.random(),Math.random());scene.add(c);}
+});
+loadModel('cliff',m=>{m.position.set(60,8,-180);m.scale.setScalar(18);});
+loadModel('seed',m=>{m.position.set(0,0,-220);m.scale.setScalar(15);});
+
+// ── ANDREAM Morph Particles — million-level, volumetric, close-range ──
+function buildTextTargets(text,spread){
+  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=320;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';
+  ctx.font='bold 200px Playfair Display,serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(text,1024,160);
+  const img=ctx.getImageData(0,0,2048,320).data;
+  const targets=[];const step=2; // dense sampling
+  for(let y=0;y<320;y+=step){for(let x=0;x<2048;x+=step){if(img[(y*2048+x)*4+3]>80){targets.push((x-1024)/1024*spread,(-y+160)/320*spread*0.3,0);}}}
+  return targets;
+}
+const textTargets=buildTextTargets('ANDREAM',55);
+const baseP=textTargets.length/3; // ~25K base text particles
+// Million-level: each base point spawns ~40 jittered copies
+const MULT=40;const MP=baseP*MULT; // ~1,000,000 particles
+const mGeo=new THREE.BufferGeometry();const mPos=new Float32Array(MP*3);const mCol=new Float32Array(MP*3);
+for(let i=0;i<baseP;i++){
+  const bx=textTargets[i*3],by=textTargets[i*3+1],bz=textTargets[i*3+2];
+  for(let j=0;j<MULT;j++){
+    const idx=(i*MULT+j)*3;
+    // Initial: scattered in a large cloud
+    mPos[idx]=(Math.random()-0.5)*100;mPos[idx+1]=(Math.random()-0.5)*35;mPos[idx+2]=(Math.random()-0.5)*60;
+    // Store target in a separate array for animation
+    if(j===0){textTargets[i*3]=bx;textTargets[i*3+1]=by;textTargets[i*3+2]=bz;}
+    // Color — golden with variation
+    mCol[idx]=0.9+Math.random()*0.1;mCol[idx+1]=0.65+Math.random()*0.25;mCol[idx+2]=0.35+Math.random()*0.4;
+  }
+}
+mGeo.setAttribute('position',new THREE.BufferAttribute(mPos,3));mGeo.setAttribute('color',new THREE.BufferAttribute(mCol,3));
+const mM=new THREE.PointsMaterial({size:0.18,vertexColors:true,transparent:true,opacity:0.7,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+const morphParticles=new THREE.Points(mGeo,mM);morphParticles.position.set(0,1.5,-40);scene.add(morphParticles);
+
+// ── Themed zone particle clusters (each act's atmosphere) ──
+const zoneParticles=[];
+const ZONE_COLORS=[
+  0xffeedd, // Act I — warm gold
+  0xaaccff, // Act II — sky blue
+  0xffdd88, // Act III — sunflower gold
+  0xccddff, // Act IV — crystal blue
+  0xeeeeff, // Act V — piano white
+  0xddaaff, // Act VI — moonlit lavender
+  0xffffff, // Act VII — pearl white
+  0x8899ff, // Act VIII — star blue
+  0xffddaa, // Act IX — warm dream
+];
+function createZoneParticles(pos,spread,colorIdx){
+  const count=1500+Math.floor(Math.random()*500);
+  const geo=new THREE.BufferGeometry();const p=new Float32Array(count*3);const c=new Float32Array(count*3);
+  const baseCol=new THREE.Color(ZONE_COLORS[colorIdx%ZONE_COLORS.length]);
+  for(let i=0;i<count;i++){
+    p[i*3]=pos[0]+(Math.random()-0.5)*spread*1.5;p[i*3+1]=pos[1]+(Math.random()-0.5)*spread;p[i*3+2]=pos[2]+(Math.random()-0.5)*spread*1.5;
+    c[i*3]=baseCol.r+Math.random()*0.15;c[i*3+1]=baseCol.g+Math.random()*0.15;c[i*3+2]=baseCol.b+Math.random()*0.15;
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setAttribute('color',new THREE.BufferAttribute(c,3));
+  const mat=new THREE.PointsMaterial({size:0.35,vertexColors:true,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+  const pts=new THREE.Points(geo,mat);scene.add(pts);
+  return{geo,pts};
+}
+ZONES.slice(0,9).forEach((z,i)=>{zoneParticles.push(createZoneParticles(z.pos,50,i));});
+
+// ── State ──
+let progress=0,targetProgress=0,autoSpeed=0.008;
+const lookTarget=new THREE.Vector3(0,0,0);
+const smoothLook=new THREE.Vector3(0,0,0);
+const el=document.getElementById('zoneLabel'),et=document.getElementById('zoneTitle'),es=document.getElementById('zoneSub');
+
+function updateZone(i){
+  const z=ZONES[Math.min(i,ZONES.length-1)];
+  et.textContent=z.name;es.textContent=z.sub;
+  el.style.opacity=progress>0.02?'1':'0';
+  // Smooth fog transition
+  const c=new THREE.Color(z.fog);scene.fog=new THREE.FogExp2(c,0.0003);
+}
+
+// ── Controls ──
+window.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){e.preventDefault();targetProgress=Math.min(1,targetProgress+0.12);}
+  if(e.key==='ArrowLeft'){e.preventDefault();targetProgress=Math.max(0,targetProgress-0.12);}
+});
+
+// ── Animate ──
+function animate(t){
+  requestAnimationFrame(animate);
+  const s=t*0.001;
+  // Auto-advance + lerp toward target
+  targetProgress+=autoSpeed*0.008;
+  targetProgress=Math.min(1,targetProgress);
+  progress+=(targetProgress-progress)*0.02;
+
+  const pt=curve.getPointAt(Math.min(1,progress));
+  camera.position.lerp(pt,0.03);
+  // Look slightly ahead
+  const ahead=curve.getPointAt(Math.min(1,progress+0.005));
+  smoothLook.lerp(ahead,0.05);
+  camera.lookAt(smoothLook);
+
+  // Zone
+  const zi=Math.floor(progress*10);
+  updateZone(zi);
+
+  // Dynamic ambient — shifts from cool blue → warm gold across the journey
+  const hue=0.6+progress*0.15;ambient.color.setHSL(hue,0.25,0.3+progress*0.12);
+
+  // Animate dust — slow drift, slight upward float
+  const dArr=dust.geometry.attributes.position.array;
+  for(let i=0;i<Math.min(3000,DN);i+=3){
+    dArr[i]+=Math.sin(s*0.3+i*0.01)*0.008;dArr[i+2]+=Math.cos(s*0.25+i*0.01)*0.008;
+    if(dArr[i+1]>60)dArr[i+1]=-60;if(dArr[i+1]<-60)dArr[i+1]=60;}
+  dust.geometry.attributes.position.needsUpdate=true;
+
+  // Sparkles pulse
+  sparkles.material.opacity=0.15+Math.sin(s*0.5)*0.1+progress*0.15;
+
+  // Zone particles — gentle orbit
+  zoneParticles.forEach((zp,i)=>{
+    const arr=zp.geo.attributes.position.array;
+    const z=ZONES[i];const ox=z.pos[0],oy=z.pos[1],oz=z.pos[2];
+    for(let j=0;j<Math.min(500,arr.length/3);j+=3){
+      const dx=arr[j]-ox,dz=arr[j+2]-oz;const angle=Math.atan2(dz,dx)+0.002;
+      const dist=Math.sqrt(dx*dx+dz*dz);arr[j]=ox+Math.cos(angle)*dist;arr[j+2]=oz+Math.sin(angle)*dist;
+      arr[j+1]+=(oy-arr[j+1])*0.001+Math.sin(s+j*0.1)*0.02;}
+    zp.geo.attributes.position.needsUpdate=true;});
+
+  // Rotate seed gently
+  if(models.seed){models.seed.rotation.y+=0.003;}
+
+  // ── ANDREAM morph: million particles converge at Act X ──
+  const morphRaw=Math.max(0,Math.min(1,(progress-0.80)/0.17));
+  const morphFactor=1-Math.pow(1-morphRaw,3); // ease-out cubic
+  const mArr=morphParticles.geometry.attributes.position.array;
+  // Each block of MULT particles targets one base text position
+  for(let i=0;i<baseP;i++){
+    const tx=morphParticles.position.x+textTargets[i*3]; // target x
+    const ty=morphParticles.position.y+textTargets[i*3+1]; // target y
+    const tz=morphParticles.position.z+textTargets[i*3+2]; // target z
+    for(let j=0;j<MULT;j++){
+      const idx=(i*MULT+j)*3;
+      // Add micro-jitter so particles form a fuzzy volumetric shape
+      const jx=tx+(Math.random()-0.5)*0.3*morphFactor;
+      const jy=ty+(Math.random()-0.5)*0.2*morphFactor;
+      const jz=tz+(Math.random()-0.5)*0.5*(1-morphFactor);
+      const speed=0.015+morphFactor*0.07;
+      mArr[idx]+=(jx-mArr[idx])*speed;
+      mArr[idx+1]+=(jy-mArr[idx+1])*speed;
+      mArr[idx+2]+=(jz-mArr[idx+2])*speed;
+    }
+  }
+  morphParticles.geometry.attributes.position.needsUpdate=true;
+  morphParticles.material.opacity=0.2+morphFactor*0.7;
+  morphParticles.material.size=0.12+morphFactor*0.2;
+
+  // Progress bar
+  document.getElementById('progress').style.width=(progress*100)+'%';
+
+  Cp.render();
+}
+requestAnimationFrame(animate);
+
+// ── Resize ──
+window.addEventListener('resize',()=>{
+  const w=innerWidth,h=innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();
+  renderer.setSize(w,h);Cp.setSize(w,h);
+});
+</script>
+</body>
+</html>
